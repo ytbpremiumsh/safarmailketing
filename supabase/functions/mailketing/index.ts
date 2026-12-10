@@ -711,12 +711,8 @@ export default {
         ]);
         const recipients = requested.filter((item: any) => !blocked.has(String(item.email).trim().toLowerCase()));
         if (!recipients.length) return json({ success: false, message: "Semua penerima berada di daftar unsubscribe/blacklist." }, 422);
-        const officialCreditCheck = await safeOfficialCredits();
-        const creditCheck =
-          extractCreditBalance(officialCreditCheck) !== null
-            ? officialCreditCheck
-            : await safeProvider("/credits");
-        const credits = extractCreditBalance(creditCheck);
+        const creditCheck = await readMailketingCredits(normalizeToken(token));
+        const credits = creditCheck.credit_balance;
         if (credits === null) return json({ success: false, code: "CREDIT_CHECK_UNAVAILABLE", message: "Saldo Mailketing belum dapat diverifikasi. Kampanye belum dibuat; coba sinkronkan saldo kembali." }, 503);
         if (recipients.length > credits) {
           return json({ success: false, code: "INSUFFICIENT_CREDITS", message: `Kredit tidak cukup. Dibutuhkan ${recipients.length}, tersedia ${credits}.` }, 422);
