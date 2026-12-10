@@ -1,5 +1,9 @@
 # Roadmap
 
+## Perbaikan keamanan terpilih — 10 Desember 2026
+- [x] Batasi kolom yang dapat dikirim saat membuat kampanye; satu tes khusus lulus.
+- [ ] Selesaikan empat temuan pengiriman setelah owner menyetujui batas untuk email uji, verifikasi sender, pelanggan provider, dan penerima kampanye.
+
 ## Pemulihan 13 file asli — 31 Oktober 2026
 - [x] Salin 13 file ke media privat melalui Storage API terkelola: 42.574.457 byte, 13 ukuran/SHA-256 cocok setelah unduh ulang tujuan.
 - [x] Pertahankan 13 ID/nama/tanggal/ukuran dan owner mapped; tautan diperbarui pada 10 templates, 9 template_versions, 46 campaigns setelah verifikasi file.

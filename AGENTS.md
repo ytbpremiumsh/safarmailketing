@@ -16,3 +16,4 @@
 - Bucket storage `media` dibuat privat karena kebijakan workspace memblokir bucket publik; fungsi `private.is_active_user()` dan `private.is_admin()` dipakai untuk kebijakan media.
 - Skema `cron` diaktifkan lewat ekstensi `pg_cron`; job SQL-only `release-expired-soft-bounces` berjalan tiap jam (menit ke-17).
 - Migration `backfill_campaign_audience_categories` tidak memakai kolom `custom_category` (tidak ada di skema baru); kategori diambil dari `contacts.category`.
+- Shared Edge Function input rules belong in `supabase/functions/_shared` so Deno handlers and local tests use one allowlist.

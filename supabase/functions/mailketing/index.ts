@@ -1,4 +1,5 @@
 import { extractCreditBalance, requestMailketingV2Credits } from "../_shared/mailketing-credit.ts";
+import { pickCampaignInsertFields } from "../_shared/campaign-input.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 
 const MAILKETING_URL = "https://stackapi.mailketing.co.id/api/v2";
@@ -690,7 +691,7 @@ export default {
         }
         const status = campaign.scheduled_at ? "scheduled" : "processing";
         const { data: created, error } = await admin.from("campaigns").insert({
-          ...campaign,
+          ...pickCampaignInsertFields(campaign),
           idempotency_key: idempotencyKey || null,
           status,
           total_count: recipients.length,
