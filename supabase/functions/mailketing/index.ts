@@ -1,4 +1,4 @@
-import { extractCreditBalance } from "../_shared/mailketing-credit.ts";
+import { extractCreditBalance, requestMailketingV2Credits } from "../_shared/mailketing-credit.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 
 const MAILKETING_URL = "https://stackapi.mailketing.co.id/api/v2";
@@ -230,6 +230,8 @@ const requestMailketingV1Credits = async (token: string) => {
       "Accept": "application/json,text/plain,*/*",
     },
     body: form.toString(),
+    redirect: "error",
+    signal: AbortSignal.timeout(8000),
   });
   const raw = await response.text();
   let data: any = {};
@@ -245,14 +247,30 @@ const requestMailketingV1Credits = async (token: string) => {
     balance !== null &&
     (data.success === true || ["success", "true", "1"].includes(status));
   return {
-    ...data,
     success,
-    message: String(
-      data.message ??
-        (success ? "Kredit Mailketing berhasil diperbarui." : `HTTP ${response.status}`),
-    ),
+    credit_balance: success ? balance : null,
+    message: success
+      ? "Kredit Mailketing berhasil diperbarui."
+      : response.ok ? "Respons API v1 tidak berisi saldo yang dapat dibaca." : `HTTP ${response.status}`,
     http_status: response.status,
     transport: "mailketing-v1",
+  };
+};
+
+const readMailketingCredits = async (token: string) => {
+  const unavailable = {
+    success: false,
+    credit_balance: null,
+    http_status: 0,
+    message: "Endpoint saldo tidak dapat dihubungi.",
+  };
+  const v2 = await requestMailketingV2Credits(token).catch(() => unavailable);
+  if (v2.success) return v2;
+  const v1 = await requestMailketingV1Credits(token).catch(() => unavailable);
+  if (v1.success) return v1;
+  return {
+    ...v2,
+    message: `Saldo Mailketing gagal dibaca. API v2: ${v2.message} API v1: ${v1.message}`,
   };
 };
 
@@ -415,17 +433,7 @@ export default {
         ]);
         const token = submittedToken || normalizeToken(storedToken);
         if (token.length < 8) return json({ success: false, message: "Token Mailketing wajib diisi." }, 422);
-        const officialValidation = await requestMailketingV1Credits(token).catch(
-          (error) => ({
-            success: false,
-            message: error instanceof Error ? error.message : "Endpoint saldo tidak dapat dihubungi.",
-            http_status: 0,
-          }),
-        );
-        const validation =
-          officialValidation.success
-            ? officialValidation
-            : await requestMailketing(token, "/credits");
+        const validation = await readMailketingCredits(token);
         if (!validation.success) {
           return json({
             success: false,
@@ -535,15 +543,6 @@ export default {
           http_status: 0,
           data: null,
         }));
-      const safeOfficialCredits = () =>
-        requestMailketingV1Credits(normalizeToken(token)).catch((error) => ({
-          success: false,
-          message:
-            error instanceof Error
-              ? error.message
-              : "Endpoint saldo Mailketing tidak dapat dihubungi.",
-          http_status: 0,
-        }));
       const sendEmail = async (payload: Record<string, unknown>) => {
         const prepared = prepareEmailHtml(payload.content);
         if (prepared.error) {
@@ -592,9 +591,8 @@ export default {
       };
 
       if (action === "sync") {
-        const [officialCredits, stackCredits, senders, lists, settingsResult] = await Promise.all([
-          safeOfficialCredits(),
-          safeProvider("/credits"),
+        const [credits, senders, lists, settingsResult] = await Promise.all([
+          readMailketingCredits(normalizeToken(token)),
           safeProvider("/senders"),
           safeProvider("/lists"),
           admin.from("app_settings")
@@ -602,10 +600,7 @@ export default {
             .eq("id", true)
             .maybeSingle(),
         ]);
-        const officialBalance = extractCreditBalance(officialCredits);
-        const stackBalance = extractCreditBalance(stackCredits);
-        const credits = officialBalance !== null ? officialCredits : stackCredits;
-        const creditBalance = officialBalance ?? stackBalance;
+        const creditBalance = credits.credit_balance;
         const defaultSender = String(
           settingsResult.data?.default_from_email ?? "",
         ).trim().toLowerCase();
@@ -624,24 +619,14 @@ export default {
           ]),
         );
         return json({
-          success:
-            creditBalance !== null ||
-            senders.success === true ||
-            lists.success === true,
+          success: creditBalance !== null,
           credit_balance: creditBalance,
           credits,
-          credit_sources: {
-            official: officialCredits,
-            stack: stackCredits,
-          },
           senders,
           verified_senders: verifiedSenders,
           active_sender: defaultSender || verifiedSenders[0] || null,
           lists,
-          message:
-            creditBalance !== null
-              ? "Kredit Mailketing berhasil diperbarui."
-              : `Saldo belum ditemukan. Official: ${officialCredits.message ?? "gagal"}; Stack: ${stackCredits.message ?? "gagal"}.`,
+          message: credits.message,
         });
       }
       if (action === "add-subscriber") {
