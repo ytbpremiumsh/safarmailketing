@@ -2,7 +2,8 @@
 
 ## Perbaikan keamanan terpilih — 10 Desember 2026
 - [x] Batasi kolom yang dapat dikirim saat membuat kampanye; satu tes khusus lulus.
-- [ ] Selesaikan empat temuan pengiriman setelah owner menyetujui batas untuk email uji, verifikasi sender, pelanggan provider, dan penerima kampanye.
+- [ ] Selesaikan empat temuan pengiriman melalui layar, fungsi, tabel, dan worker setelah owner menyetujui batas email uji, verifikasi sender, pelanggan, dan penerima kampanye.
+- [ ] Amankan tujuan tautan pelacakan setelah owner menyetujui dampak pada tautan dari email lama.
 
 ## Pemulihan 13 file asli — 31 Oktober 2026
 - [x] Salin 13 file ke media privat melalui Storage API terkelola: 42.574.457 byte, 13 ukuran/SHA-256 cocok setelah unduh ulang tujuan.
