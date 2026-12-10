@@ -649,7 +649,39 @@ export default {
         if (input.corporate) {
           return json(await provider("/send", payload, true));
         }
-        return json(await sendEmail(payload));
+        // A timeout or 5xx can occur after the provider has accepted the email.
+        // Send a test only once, through the documented API v2 endpoint.
+        const response = await fetch("https://api.mailketing.co.id/api/v2/send", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Authorization": `Bearer ${normalizeToken(token)}`,
+          },
+          body: JSON.stringify(payload),
+          redirect: "error",
+          signal: AbortSignal.timeout(15000),
+        }).catch(() => null);
+        const result = await response?.json().catch(() => null);
+        if (response?.ok && result?.success === true) {
+          return json({
+            success: true,
+            message: "Mailketing menerima email tes. Periksa Kotak Masuk atau Spam.",
+            message_id: result.data?.message_id ?? result.message_id ?? null,
+          });
+        }
+        if (!response || response.status >= 500 || (response.ok && result?.success !== false)) {
+          return json({
+            success: false,
+            message: `Status email tes belum bisa dipastikan${response ? ` (Mailketing HTTP ${response.status})` : ""}. Periksa Kotak Masuk atau Spam sebelum mencoba lagi.`,
+          });
+        }
+        return json({
+          success: false,
+          message: response.status === 402
+            ? "Kredit Mailketing tidak mencukupi untuk mengirim email tes."
+            : `Mailketing menolak email tes (HTTP ${response.status}).`,
+        });
       }
       if (action === "create-campaign") {
         const campaign = input.campaign ?? {};
