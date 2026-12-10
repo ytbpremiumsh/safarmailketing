@@ -16,7 +16,7 @@ export type Database = {
     Tables: {
       app_settings: {
         Row: {
-          available_senders: Json
+          available_senders: NonNullable<Json>
           corporate_mode: boolean
           default_from_email: string | null
           default_from_name: string | null
@@ -25,8 +25,9 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
-          available_senders?: Json
+          available_senders?: NonNullable<Json>
           corporate_mode?: boolean
           default_from_email?: string | null
           default_from_name?: string | null
@@ -36,7 +37,7 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
-          available_senders?: Json
+          available_senders?: NonNullable<Json>
           corporate_mode?: boolean
           default_from_email?: string | null
           default_from_name?: string | null
@@ -57,6 +58,7 @@ export type Database = {
           metadata: Json | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           created_at?: string
@@ -110,8 +112,9 @@ export type Database = {
           sent_at: string | null
           status: Database["public"]["Enums"]["recipient_status"]
           updated_at: string
-          variables: Json
+          variables: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           bounced_at?: string | null
@@ -144,7 +147,7 @@ export type Database = {
           sent_at?: string | null
           status?: Database["public"]["Enums"]["recipient_status"]
           updated_at?: string
-          variables?: Json
+          variables?: NonNullable<Json>
         }
         Update: {
           attempts?: number
@@ -178,7 +181,7 @@ export type Database = {
           sent_at?: string | null
           status?: Database["public"]["Enums"]["recipient_status"]
           updated_at?: string
-          variables?: Json
+          variables?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -199,7 +202,7 @@ export type Database = {
       }
       campaigns: {
         Row: {
-          attachments: Json
+          attachments: NonNullable<Json>
           audience_summary: Json | null
           cancelled_at: string | null
           clicked_count: number
@@ -222,8 +225,9 @@ export type Database = {
           total_count: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          attachments?: Json
+          attachments?: NonNullable<Json>
           audience_summary?: Json | null
           cancelled_at?: string | null
           clicked_count?: number
@@ -247,7 +251,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          attachments?: Json
+          attachments?: NonNullable<Json>
           audience_summary?: Json | null
           cancelled_at?: string | null
           clicked_count?: number
@@ -281,7 +285,7 @@ export type Database = {
           country: string | null
           created_at: string
           created_by: string | null
-          custom_fields: Json
+          custom_fields: NonNullable<Json>
           email: string
           first_name: string | null
           full_name: string | null
@@ -300,6 +304,7 @@ export type Database = {
           updated_at: string
           workspace_sender: string
         }
+        ComputedFields: never
         Insert: {
           bounce_count?: number
           category?: string
@@ -308,7 +313,7 @@ export type Database = {
           country?: string | null
           created_at?: string
           created_by?: string | null
-          custom_fields?: Json
+          custom_fields?: NonNullable<Json>
           email: string
           first_name?: string | null
           full_name?: string | null
@@ -335,7 +340,7 @@ export type Database = {
           country?: string | null
           created_at?: string
           created_by?: string | null
-          custom_fields?: Json
+          custom_fields?: NonNullable<Json>
           email?: string
           first_name?: string | null
           full_name?: string | null
@@ -370,6 +375,7 @@ export type Database = {
           target_url: string | null
           user_agent: string | null
         }
+        ComputedFields: never
         Insert: {
           campaign_id: string
           created_at?: string
@@ -421,6 +427,7 @@ export type Database = {
           secret_hash: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           id?: boolean
@@ -449,6 +456,7 @@ export type Database = {
           size_bytes: number
           storage_path: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -483,6 +491,7 @@ export type Database = {
           role: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -516,6 +525,7 @@ export type Database = {
           secret_hash: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           batch_size?: number
@@ -554,6 +564,7 @@ export type Database = {
           started_at: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           completed_at?: string | null
           error_message?: string | null
@@ -591,6 +602,7 @@ export type Database = {
           source: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           contact_id?: string | null
           created_at?: string
@@ -636,6 +648,7 @@ export type Database = {
           template_id: string
           version_number: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -677,6 +690,7 @@ export type Database = {
           subject: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
@@ -707,6 +721,7 @@ export type Database = {
           user_id: string
           verified_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           granted_by?: string | null
@@ -742,7 +757,10 @@ export type Database = {
         }[]
       }
       has_role: { Args: { _role: string; _user_id: string }; Returns: boolean }
-      read_mailketing_token: { Args: never; Returns: string }
+      read_mailketing_token: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       set_safar_staff_role: {
         Args: { p_actor: string; p_role: string; p_user_id: string }
         Returns: undefined
