@@ -34,3 +34,25 @@ export function getCreditBalance(provider: unknown): number | undefined {
   return extractCreditBalance(provider) ?? extractCreditBalance(root["credits"]) ??
     extractCreditBalance(sources["official"]) ?? extractCreditBalance(sources["stack"]) ?? undefined;
 }
+
+export async function requestMailketingV2Credits(token: string) {
+  const response = await fetch("https://api.mailketing.co.id/api/v2/credits", {
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+    redirect: "error",
+    signal: AbortSignal.timeout(8000),
+  });
+  const data = record(await response.json().catch(() => null));
+  const balance =
+    response.status === 402 && data["success"] === false &&
+      String(data["message"] ?? "").trim().toLowerCase() === "insufficient credits"
+      ? 0
+      : response.ok ? extractCreditBalance(data) : null;
+  return {
+    success: balance !== null,
+    credit_balance: balance,
+    http_status: response.status,
+    message: balance !== null
+      ? "Kredit Mailketing berhasil diperbarui."
+      : response.ok ? "Respons API v2 tidak berisi saldo yang dapat dibaca." : `HTTP ${response.status}`,
+  };
+}
