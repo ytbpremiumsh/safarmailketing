@@ -1253,6 +1253,65 @@ function Overview({
   );
 }
 
+const PAGE_SIZES = [10, 25, 50, 100];
+
+function useListPage<T>(rows: T[], filterKey = "") {
+  const [pageSize, setPageSize] = useState(25);
+  const [selection, setSelection] = useState({ page: 1, filterKey });
+  if (selection.filterKey !== filterKey) setSelection({ page: 1, filterKey });
+  const lastPage = Math.max(1, Math.ceil(rows.length / pageSize));
+  const page = selection.filterKey === filterKey ? Math.min(selection.page, lastPage) : 1;
+  const start = (page - 1) * pageSize;
+  return {
+    rows: rows.slice(start, start + pageSize),
+    page,
+    pageSize,
+    onPageChange: (nextPage: number) => setSelection({ page: nextPage, filterKey }),
+    onPageSizeChange: (size: number) => {
+      setPageSize(size);
+      setSelection({ page: 1, filterKey });
+    },
+  };
+}
+
+function ListPagination({
+  label, total, page, pageSize, onPageChange, onPageSizeChange,
+}: {
+  label: string;
+  total: number;
+  page: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange?: (size: number) => void;
+}) {
+  const lastPage = Math.max(1, Math.ceil(total / pageSize));
+  const pages = Array.from(new Set([1, page - 1, page, page + 1, lastPage]))
+    .filter((number) => number >= 1 && number <= lastPage)
+    .sort((a, b) => a - b);
+  const first = total ? (page - 1) * pageSize + 1 : 0;
+  const last = Math.min(page * pageSize, total);
+  return (
+    <nav aria-label={`Halaman ${label}`} className="flex flex-wrap items-center justify-between gap-3 border-t bg-slate-50/60 px-4 py-3">
+      <p className="text-xs text-slate-600" aria-live="polite">{first}–{last} dari {total}</p>
+      {onPageSizeChange && (
+        <select aria-label={`Jumlah ${label} per halaman`} className="rounded-xl border bg-white px-3 py-2 text-sm" value={pageSize} onChange={(event) => onPageSizeChange(Number(event.target.value))}>
+          {PAGE_SIZES.map((size) => <option key={size} value={size}>{size} per halaman</option>)}
+        </select>
+      )}
+      <div className="flex flex-wrap items-center gap-1">
+        <Button type="button" variant="outline" size="sm" disabled={page === 1} onClick={() => onPageChange(page - 1)}>Sebelumnya</Button>
+        {pages.map((number, index) => (
+          <span key={number} className="inline-flex items-center gap-1">
+            {index > 0 && number - pages[index - 1] > 1 && <span aria-hidden="true">…</span>}
+            <Button type="button" size="sm" variant={number === page ? "default" : "outline"} aria-label={`Halaman ${number}`} aria-current={number === page ? "page" : undefined} onClick={() => onPageChange(number)}>{number}</Button>
+          </span>
+        ))}
+        <Button type="button" variant="outline" size="sm" disabled={page === lastPage} onClick={() => onPageChange(page + 1)}>Berikutnya</Button>
+      </div>
+    </nav>
+  );
+}
+
 function Contacts({ contacts: allContacts, provider, token, userId, reload, setNotice }: any) {
   const emptyForm = {
     registration_code: "",
@@ -1335,7 +1394,7 @@ function Contacts({ contacts: allContacts, provider, token, userId, reload, setN
   );
   useEffect(() => {
     setContactPage(1);
-  }, [contactQuery, contactCategoryFilter, contactSystemFilter, rowsPerPage]);
+  }, [contactWorkspace, contactQuery, contactCategoryFilter, contactSystemFilter, rowsPerPage]);
 
   const save = async () => {
     if (busy) return;
@@ -2314,7 +2373,7 @@ function Contacts({ contacts: allContacts, provider, token, userId, reload, setN
           <div>
             <CardTitle>Daftar Kontak</CardTitle>
             <p className="mt-1 text-sm text-slate-500">
-              Menampilkan {filteredContacts.length} dari {workspaceContacts.length} kontak.
+              {filteredContacts.length} dari {workspaceContacts.length} kontak cocok dengan filter.
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(240px,1fr)_190px_190px_130px_auto]">
@@ -2371,10 +2430,11 @@ function Contacts({ contacts: allContacts, provider, token, userId, reload, setN
             </select>
             <select
               className="h-11 rounded-xl border border-slate-200 bg-white px-3.5 text-sm shadow-sm"
+              aria-label="Jumlah kontak per halaman"
               value={rowsPerPage}
               onChange={(e) => setRowsPerPage(Number(e.target.value))}
             >
-              {[10, 25, 50, 100].map((amount) => (
+              {PAGE_SIZES.map((amount) => (
                 <option key={amount} value={amount}>
                   {amount} baris
                 </option>
@@ -2616,31 +2676,13 @@ function Contacts({ contacts: allContacts, provider, token, userId, reload, setN
             )}
           </div>
 
-          <div className="flex flex-col gap-3 border-t bg-slate-50/60 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-center text-xs text-slate-500 sm:text-left">
-              Halaman {safeContactPage} dari {totalContactPages} · {filteredContacts.length} kontak
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={safeContactPage <= 1}
-                onClick={() => setContactPage((page) => Math.max(1, page - 1))}
-              >
-                Sebelumnya
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={safeContactPage >= totalContactPages}
-                onClick={() => setContactPage((page) => Math.min(totalContactPages, page + 1))}
-              >
-                Berikutnya
-              </Button>
-            </div>
-          </div>
+          <ListPagination
+            label="Kontak"
+            total={filteredContacts.length}
+            page={safeContactPage}
+            pageSize={rowsPerPage}
+            onPageChange={setContactPage}
+          />
         </CardContent>
       </Card>
     </>
@@ -3133,6 +3175,8 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
       : workspaceContacts.filter(
           (contact: Contact) => (contact.category || "Umum") === categoryFilter,
         );
+  const recipientPage = useListPage<Contact>(visibleContacts, JSON.stringify([f.from_email, activeSender, categoryFilter]));
+  const selectedIds = useMemo(() => new Set(selected), [selected]);
   const refreshSenders = async () => {
     setSyncingSenders(true);
     try {
@@ -3161,7 +3205,7 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
 
   const recipients = useMemo(() => {
     const picked = workspaceContacts
-      .filter((c: Contact) => selected.includes(c.id) && (c.status ?? "active") === "active")
+      .filter((c: Contact) => selectedIds.has(c.id) && (c.status ?? "active") === "active")
       .map((c: Contact) => ({
         contact_id: c.id,
         email: c.email,
@@ -3188,7 +3232,7 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
       .filter(Boolean)
       .map((email: string) => ({ email, variables: { email } }));
     return [...picked, ...extra].filter((r, i, a) => a.findIndex((x) => x.email === r.email) === i);
-  }, [selected, manual, workspaceContacts]);
+  }, [selectedIds, manual, workspaceContacts]);
   const previewContact =
     workspaceContacts.find((contact: Contact) => selected.includes(contact.id)) ??
     workspaceContacts[0];
@@ -3740,26 +3784,23 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() =>
-                    setSelected(
-                      selected.filter(
-                        (id) => !visibleContacts.some((contact: Contact) => contact.id === id),
-                      ),
-                    )
-                  }
+                  onClick={() => {
+                    const categoryIds = new Set(visibleContacts.map((contact: Contact) => contact.id));
+                    setSelected(selected.filter((id) => !categoryIds.has(id)));
+                  }}
                 >
                   Kosongkan kategori ini
                 </Button>
               </div>
               <p className="mb-2 text-xs text-slate-500">
-                {visibleContacts.length} kontak tampil, {selected.length} dipilih.
+                {visibleContacts.length} kontak dalam filter, {selected.length} dipilih.
               </p>
               <div className="max-h-48 overflow-auto rounded-xl border p-3">
-                {visibleContacts.map((c: Contact) => (
+                {recipientPage.rows.map((c) => (
                   <label key={c.id} className="flex gap-2 py-1 text-sm">
                     <input
                       type="checkbox"
-                      checked={selected.includes(c.id)}
+                      checked={selectedIds.has(c.id)}
                       onChange={(e) =>
                         setSelected(
                           e.target.checked
@@ -3777,6 +3818,7 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
                   </label>
                 ))}
               </div>
+              <ListPagination label="Penerima kampanye" total={visibleContacts.length} {...recipientPage} />
             </Field>
             <Field label="Penerima tambahan">
               <Textarea
@@ -4131,6 +4173,9 @@ function HistoryView({ campaigns, token, invoke, reload, setNotice }: any) {
       })
     : [];
 
+  const campaignPage = useListPage<Campaign>(campaigns);
+  const detailPage = useListPage(filteredDetailRows, JSON.stringify([detail?.campaign.id, detailFilter, detailQuery]));
+
   const exportDetail = () => {
     if (!detail) return;
     exportCsv(
@@ -4213,11 +4258,12 @@ function HistoryView({ campaigns, token, invoke, reload, setNotice }: any) {
       <Card>
         <CardContent className="overflow-x-auto p-0">
           <CampaignTable
-            campaigns={campaigns}
+            campaigns={campaignPage.rows}
             busyId={busyId}
             onAction={runAction}
             onDetail={showDetail}
           />
+          <ListPagination label="Riwayat kampanye" total={campaigns.length} {...campaignPage} />
         </CardContent>
       </Card>
 
@@ -4319,7 +4365,7 @@ function HistoryView({ campaigns, token, invoke, reload, setNotice }: any) {
                 </thead>
                 <tbody>
                   {filteredDetailRows.length ? (
-                    filteredDetailRows.map((row: any) => (
+                    detailPage.rows.map((row: any) => (
                       <tr key={row.id} className="border-b hover:bg-slate-50">
                         <Td>{getRecipientName(row)}</Td>
                         <Td>{row.email}</Td>
@@ -4364,7 +4410,7 @@ function HistoryView({ campaigns, token, invoke, reload, setNotice }: any) {
 
             <div className="divide-y md:hidden">
               {filteredDetailRows.length ? (
-                filteredDetailRows.map((row: any) => (
+                detailPage.rows.map((row: any) => (
                   <article key={row.id} className="space-y-3 p-4">
                     <div>
                       <p className="font-semibold text-slate-900">{getRecipientName(row)}</p>
@@ -4412,6 +4458,7 @@ function HistoryView({ campaigns, token, invoke, reload, setNotice }: any) {
                 </p>
               )}
             </div>
+            <ListPagination label="Detail penerima" total={filteredDetailRows.length} {...detailPage} />
           </CardContent>
         </Card>
       )}
