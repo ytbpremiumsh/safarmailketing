@@ -1300,12 +1300,15 @@ function ListPagination({
       )}
       <div className="flex flex-wrap items-center gap-1">
         <Button type="button" variant="outline" size="sm" disabled={page === 1} onClick={() => onPageChange(page - 1)}>Sebelumnya</Button>
-        {pages.map((number, index) => (
-          <span key={number} className="inline-flex items-center gap-1">
-            {index > 0 && number - pages[index - 1] > 1 && <span aria-hidden="true">…</span>}
-            <Button type="button" size="sm" variant={number === page ? "default" : "outline"} aria-label={`Halaman ${number}`} aria-current={number === page ? "page" : undefined} onClick={() => onPageChange(number)}>{number}</Button>
-          </span>
-        ))}
+        {pages.map((number, index) => {
+          const previousPage = index > 0 ? pages[index - 1] : undefined;
+          return (
+            <span key={number} className="inline-flex items-center gap-1">
+              {previousPage !== undefined && number - previousPage > 1 && <span aria-hidden="true">…</span>}
+              <Button type="button" size="sm" variant={number === page ? "default" : "outline"} aria-label={`Halaman ${number}`} aria-current={number === page ? "page" : undefined} onClick={() => onPageChange(number)}>{number}</Button>
+            </span>
+          );
+        })}
         <Button type="button" variant="outline" size="sm" disabled={page === lastPage} onClick={() => onPageChange(page + 1)}>Berikutnya</Button>
       </div>
     </nav>

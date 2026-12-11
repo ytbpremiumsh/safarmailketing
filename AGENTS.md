@@ -17,3 +17,4 @@
 - Skema `cron` diaktifkan lewat ekstensi `pg_cron`; job SQL-only `release-expired-soft-bounces` berjalan tiap jam (menit ke-17).
 - Migration `backfill_campaign_audience_categories` tidak memakai kolom `custom_category` (tidak ada di skema baru); kategori diambil dari `contacts.category`.
 - Shared Edge Function input rules belong in `supabase/functions/_shared` so Deno handlers and local tests use one allowlist.
+- Deno npm imports use root `deno.json` automatic module installation so local Edge Function checks can resolve dependencies.
