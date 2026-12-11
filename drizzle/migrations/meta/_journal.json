@@ -141,6 +141,13 @@
       "when": 1793405360531,
       "tag": "0019_media_delivery_capabilities",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796955409075,
+      "tag": "0020_contact_workspace_upsert_index",
+      "breakpoints": true
     }
   ]
 }
