@@ -2,7 +2,7 @@
 
 ## Perbaikan keamanan terpilih — 10 Desember 2026
 - [x] Batasi kolom yang dapat dikirim saat membuat kampanye; satu tes khusus lulus.
-- [ ] Selesaikan empat temuan pengiriman melalui layar, fungsi, tabel, dan worker setelah owner menyetujui batas email uji, verifikasi sender, pelanggan, dan penerima kampanye.
+- [x] Batasi email uji ke alamat akun terverifikasi, verifikasi sender ke admin, dan pengiriman kampanye/pelanggan ke kontak aktif tersimpan.
 - [ ] Amankan tujuan tautan pelacakan setelah owner menyetujui dampak pada tautan dari email lama.
 
 ## Pemulihan 13 file asli — 31 Oktober 2026

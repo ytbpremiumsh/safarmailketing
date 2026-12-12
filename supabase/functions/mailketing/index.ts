@@ -1,5 +1,14 @@
 import { extractCreditBalance, requestMailketingV2Credits } from "../_shared/mailketing-credit.ts";
 import { pickCampaignInsertFields } from "../_shared/campaign-input.ts";
+import {
+  collectRequestedContactIds,
+  isActiveCampaignContact,
+  isAdminOnlyAction,
+  isSavedActiveSubscriber,
+  isVerifiedSendTestTarget,
+  normalizeEmail,
+  prepareActiveCampaignRecipients,
+} from "../_shared/mailketing-security.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 
 const MAILKETING_URL = "https://stackapi.mailketing.co.id/api/v2";
@@ -333,6 +342,8 @@ export default {
     let workerConfig: any = null;
     let userId: string | null = null;
     let profile: { role: string; active: boolean } | null = null;
+    let verifiedAccountEmail: string | null = null;
+    let emailConfirmedAt: string | null = null;
 
     if (action === "process-queue" && queueKey) {
       const { data: config } = await admin
@@ -373,6 +384,8 @@ export default {
           401,
         );
       userId = authData.user.id;
+      verifiedAccountEmail = typeof authData.user.email === "string" ? authData.user.email : null;
+      emailConfirmedAt = authData.user.email_confirmed_at ?? null;
       const { data: userProfile } = await admin
         .from("profiles")
         .select("role,active")
@@ -387,20 +400,8 @@ export default {
         return json({ success: false, message: "Akun tidak aktif." }, 403);
     }
 
-    const adminOnly = [
-      "get-settings",
-      "save-settings",
-      "retry",
-      "process-queue",
-      "pause-campaign",
-      "resume-campaign",
-      "cancel-campaign",
-      "list-users",
-      "create-user",
-      "update-user",
-    ];
     if (
-      adminOnly.includes(action) &&
+      isAdminOnlyAction(action) &&
       !backgroundWorker &&
       profile?.role !== "admin"
     ) {
@@ -631,12 +632,30 @@ export default {
         });
       }
       if (action === "add-subscriber") {
-        return json(await provider("/subscribers", input.subscriber));
+        const subscriber = input.subscriber;
+        const requestedEmail = normalizeEmail(subscriber?.email);
+        if (!subscriber || typeof subscriber !== "object" || Array.isArray(subscriber) || !requestedEmail) {
+          return json({ success: false, message: "Pilih alamat dari kontak aktif yang tersimpan." }, 422);
+        }
+        const { data: contact, error: contactError } = await admin.from("contacts")
+          .select("id,email,status,workspace_sender")
+          .eq("email", requestedEmail)
+          .eq("status", "active")
+          .limit(1)
+          .maybeSingle();
+        if (contactError) return json({ success: false, message: "Kontak belum dapat diverifikasi." }, 503);
+        if (!isSavedActiveSubscriber(contact, requestedEmail)) {
+          return json({ success: false, message: "Alamat hanya dapat ditambahkan jika sudah menjadi kontak aktif." }, 422);
+        }
+        return json(await provider("/subscribers", { ...subscriber, email: contact.email }));
       }
       if (action === "verify-corporate") {
         return json(await provider("/verify-sender", { email: input.email }, true));
       }
       if (action === "send-test") {
+        if (!isVerifiedSendTestTarget(verifiedAccountEmail, emailConfirmedAt, input.recipient)) {
+          return json({ success: false, message: "Email uji hanya dapat dikirim ke alamat akun Anda yang sudah terverifikasi." }, 403);
+        }
         const prepared = prepareEmailHtml(input.email?.content);
         if (prepared.error) {
           return json({ success: false, message: prepared.error }, 422);
@@ -644,7 +663,7 @@ export default {
         const payload = {
           ...input.email,
           content: prepared.html,
-          recipient: input.recipient,
+          recipient: verifiedAccountEmail,
         };
         if (input.corporate) {
           return json(await provider("/send", payload, true));
@@ -690,6 +709,24 @@ export default {
         if (!campaign.name || !campaign.from_email || !campaign.subject || !campaign.html_content || !requested.length) {
           return json({ success: false, message: "Data kampanye belum lengkap." }, 422);
         }
+        const requestedContactIds = collectRequestedContactIds(requested);
+        if (!requestedContactIds.length) {
+          return json({ success: false, message: "Pilih penerima dari kontak aktif yang tersimpan di workspace pengirim." }, 422);
+        }
+        const { data: activeContacts, error: contactsError } = await admin.from("contacts")
+          .select("id,email,status,workspace_sender")
+          .in("id", requestedContactIds)
+          .eq("status", "active");
+        if (contactsError) return json({ success: false, message: "Daftar kontak belum dapat diverifikasi." }, 503);
+        const checkedRecipients = prepareActiveCampaignRecipients(
+          requested,
+          activeContacts ?? [],
+          campaign.from_email,
+        );
+        if (checkedRecipients.rejectedCount > 0) {
+          return json({ success: false, message: "Semua penerima harus berupa kontak aktif di workspace pengirim." }, 422);
+        }
+        let recipients = checkedRecipients.recipients;
         const preparedCampaignHtml = prepareEmailHtml(campaign.html_content);
         if (preparedCampaignHtml.error) {
           return json({ success: false, message: preparedCampaignHtml.error }, 422);
@@ -709,7 +746,7 @@ export default {
           ...(suppressed ?? []).map((row: any) => String(row.email).toLowerCase()),
           ...(inactive ?? []).map((row: any) => String(row.email).toLowerCase()),
         ]);
-        const recipients = requested.filter((item: any) => !blocked.has(String(item.email).trim().toLowerCase()));
+        recipients = recipients.filter((item) => !blocked.has(item.email));
         if (!recipients.length) return json({ success: false, message: "Semua penerima berada di daftar unsubscribe/blacklist." }, 422);
         const creditCheck = await readMailketingCredits(normalizeToken(token));
         const credits = creditCheck.credit_balance;
@@ -728,8 +765,8 @@ export default {
         if (error) return json({ success: false, message: error.message }, 400);
         const rows = recipients.map((item: any) => ({
           campaign_id: created.id,
-          contact_id: item.contact_id || null,
-          email: String(item.email).trim().toLowerCase(),
+          contact_id: item.contact_id,
+          email: item.email,
           variables: item.variables ?? {},
         }));
         for (let i = 0; i < rows.length; i += 500) {
@@ -962,6 +999,27 @@ export default {
                 .select("id")
                 .maybeSingle();
               if (!claimed) continue;
+
+              const { data: contact, error: contactError } = recipient.contact_id
+                ? await admin.from("contacts")
+                  .select("id,email,status,workspace_sender")
+                  .eq("id", recipient.contact_id)
+                  .maybeSingle()
+                : { data: null, error: null };
+              if (contactError || !isActiveCampaignContact(contact, recipient.email, campaign.from_email)) {
+                const errorMessage = "Penerima bukan kontak aktif pada workspace pengirim.";
+                await admin.from("campaign_recipients").update({
+                  status: "failed",
+                  last_error: errorMessage,
+                  provider_message: errorMessage,
+                  provider_response: { success: false, transport: "contact-validation" },
+                  provider_status_code: 422,
+                  updated_at: new Date().toISOString(),
+                }).eq("id", recipient.id);
+                failedThisRun += 1;
+                processed += 1;
+                continue;
+              }
 
               const variables = {
                 email: recipient.email,

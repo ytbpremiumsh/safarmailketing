@@ -871,6 +871,7 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
           contacts={contacts}
           templates={templates}
           provider={provider}
+          testRecipient={session.user.email ?? ""}
           invoke={invoke}
           reload={load}
           sync={sync}
@@ -3129,7 +3130,7 @@ function Templates({ templates, contacts, token, userId, reload, setNotice }: an
   );
 }
 
-function Compose({ contacts, templates, provider, invoke, reload, sync, setNotice }: any) {
+function Compose({ contacts, templates, provider, testRecipient, invoke, reload, sync, setNotice }: any) {
   const [f, setF] = useState({
       name: "",
       from_name: "Safar Iman",
@@ -3140,7 +3141,6 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
       attachments: ["", "", ""],
     }),
     [selected, setSelected] = useState<string[]>([]),
-    [manual, setManual] = useState(""),
     [categoryFilter, setCategoryFilter] = useState("all"),
     [composeMode, setComposeMode] = useState<"bulk" | "manual">("bulk"),
     [busy, setBusy] = useState(false),
@@ -3148,8 +3148,7 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
     [preview, setPreview] = useState(true),
     [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop"),
     [manualMessage, setManualMessage] = useState({
-      recipient_name: "",
-      recipient_email: "",
+      recipient_contact_id: "",
       subject: "",
       html_content: "",
     }),
@@ -3167,8 +3166,17 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
   const workspaceContacts = contacts.filter(
     (contact: Contact) =>
       String(contact.workspace_sender ?? "admin@safariman.id").toLowerCase() ===
-      String(f.from_email || activeSender || "admin@safariman.id").toLowerCase(),
+        String(f.from_email || activeSender || "admin@safariman.id").toLowerCase() &&
+      (contact.status ?? "active") === "active",
   );
+  const manualRecipient = workspaceContacts.find(
+    (contact: Contact) =>
+      contact.id === manualMessage.recipient_contact_id &&
+      (contact.status ?? "active") === "active",
+  );
+  const manualRecipientName = manualRecipient?.full_name ||
+    [manualRecipient?.first_name, manualRecipient?.last_name].filter(Boolean).join(" ");
+  const manualRecipientEmail = manualRecipient?.email ?? "";
   const categories = Array.from(
     new Set(workspaceContacts.map((contact: Contact) => contact.category || "Umum")),
   ).sort() as string[];
@@ -3207,7 +3215,7 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
   }, [f.from_email]);
 
   const recipients = useMemo(() => {
-    const picked = workspaceContacts
+    const picked: Array<{ contact_id: string; email: string; variables: Record<string, string> }> = workspaceContacts
       .filter((c: Contact) => selectedIds.has(c.id) && (c.status ?? "active") === "active")
       .map((c: Contact) => ({
         contact_id: c.id,
@@ -3229,13 +3237,14 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
           ...(c.custom_fields ?? {}),
         },
       }));
-    const extra = manual
-      .split(/[\n,;]+/)
-      .map((e: string) => e.trim())
-      .filter(Boolean)
-      .map((email: string) => ({ email, variables: { email } }));
-    return [...picked, ...extra].filter((r, i, a) => a.findIndex((x) => x.email === r.email) === i);
-  }, [selectedIds, manual, workspaceContacts]);
+    const seenEmails = new Set<string>();
+    return picked.filter((recipient) => {
+      const email = recipient.email.toLowerCase();
+      if (seenEmails.has(email)) return false;
+      seenEmails.add(email);
+      return true;
+    });
+  }, [selectedIds, workspaceContacts]);
   const previewContact =
     workspaceContacts.find((contact: Contact) => selected.includes(contact.id)) ??
     workspaceContacts[0];
@@ -3272,21 +3281,19 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
   const renderManualPreview = (value: string) =>
     value.replace(/{{\s*(nama|email)\s*}}/gi, (_, key: string) =>
       key.toLowerCase() === "nama"
-        ? manualMessage.recipient_name || "Nama Penerima"
-        : manualMessage.recipient_email || "penerima@email.com",
+        ? manualRecipientName || "Nama Penerima"
+        : manualRecipientEmail || "penerima@email.com",
     );
   const sendManualMessage = async () => {
-    const email = manualMessage.recipient_email.trim().toLowerCase();
+    const recipient = manualRecipient;
+    const email = manualRecipientEmail.trim().toLowerCase();
+    const recipientName = manualRecipientName.trim();
     if (!f.from_email) {
       setNotice({ success: false, message: "Pilih sender terverifikasi terlebih dahulu." });
       return;
     }
-    if (!manualMessage.recipient_name.trim() || !email) {
-      setNotice({ success: false, message: "Nama dan email penerima wajib diisi." });
-      return;
-    }
-    if (!/^\S+@\S+\.\S+$/.test(email)) {
-      setNotice({ success: false, message: "Format email penerima tidak valid." });
+    if (!recipient || !recipientName || !email) {
+      setNotice({ success: false, message: "Pilih kontak aktif yang tersimpan sebagai penerima." });
       return;
     }
     if (!manualMessage.subject.trim() || !manualMessage.html_content.trim()) {
@@ -3295,7 +3302,7 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
     }
     if (
       !window.confirm(
-        `Kirim email dari ${f.from_email} kepada ${manualMessage.recipient_name} <${email}>?`,
+        `Kirim email dari ${f.from_email} kepada ${recipientName} <${email}>?`,
       )
     )
       return;
@@ -3306,22 +3313,23 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
         action: "create-campaign",
         idempotency_key: createIdempotencyKey(),
         campaign: {
-          name: `Manual — ${manualMessage.recipient_name.trim()} — ${new Date().toLocaleString("id-ID")}`,
+          name: `Manual — ${recipientName} — ${new Date().toLocaleString("id-ID")}`,
           from_name: f.from_name,
           from_email: f.from_email,
           subject: renderManualPreview(manualMessage.subject),
           html_content: renderManualPreview(manualMessage.html_content),
           scheduled_at: null,
           attachments: [],
-          audience_summary: `${manualMessage.recipient_name.trim()} <${email}>`,
+          audience_summary: `${recipientName} <${email}>`,
         },
         recipients: [
           {
+            contact_id: recipient.id,
             email,
             variables: {
-              nama: manualMessage.recipient_name.trim(),
-              full_name: manualMessage.recipient_name.trim(),
-              first_name: manualMessage.recipient_name.trim(),
+              nama: recipientName,
+              full_name: recipientName,
+              first_name: recipientName,
               email,
             },
           },
@@ -3334,13 +3342,12 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
       setNotice({
         success: result.success,
         message: result.success
-          ? `Email manual kepada ${manualMessage.recipient_name} sudah masuk antrean dan tercatat di Riwayat Kampanye.`
+          ? `Email manual kepada ${recipientName} sudah masuk antrean dan tercatat di Riwayat Kampanye.`
           : result.message || "Email manual gagal dikirim.",
       });
       if (result.success) {
         setManualMessage({
-          recipient_name: "",
-          recipient_email: "",
+          recipient_contact_id: "",
           subject: "",
           html_content: "",
         });
@@ -3364,11 +3371,13 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
     try {
       let d;
       if (test) {
-        const recipient = prompt("Masukkan email tujuan percobaan:");
-        if (!recipient) return;
+        if (!testRecipient) {
+          setNotice({ success: false, message: "Email akun tidak tersedia untuk pengiriman uji." });
+          return;
+        }
         d = await invoke({
           action: "send-test",
-          recipient,
+          recipient: testRecipient,
           email: {
             from_name: f.from_name,
             from_email: f.from_email,
@@ -3415,13 +3424,7 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
                     chosenCategories.length > 3 ? ` +${chosenCategories.length - 3} lainnya` : ""
                   }`
                 : "";
-              const manualCount = manual
-                .split(/[\n,;]+/)
-                .map((email: string) => email.trim())
-                .filter(Boolean).length;
-              return [categoryText, manualCount ? "Penerima tambahan" : ""]
-                .filter(Boolean)
-                .join(" · ");
+              return categoryText;
             })(),
           },
           recipients,
@@ -3549,34 +3552,27 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
                 </div>
               </Field>
             </div>
-            <div className="grid gap-4 md:grid-cols-2">
-              <Field label="Nama penerima">
-                <Input
-                  placeholder="Contoh: Rizky Arif Fauzi"
-                  value={manualMessage.recipient_name}
-                  onChange={(event) =>
-                    setManualMessage({
-                      ...manualMessage,
-                      recipient_name: event.target.value,
-                    })
-                  }
-                />
-              </Field>
-              <Field label="Email penerima">
-                <Input
-                  type="email"
-                  inputMode="email"
-                  placeholder="nama@email.com"
-                  value={manualMessage.recipient_email}
-                  onChange={(event) =>
-                    setManualMessage({
-                      ...manualMessage,
-                      recipient_email: event.target.value,
-                    })
-                  }
-                />
-              </Field>
-            </div>
+            <Field label="Kontak penerima aktif">
+              <select
+                className="h-9 w-full rounded-md border bg-white px-3 text-sm"
+                value={manualMessage.recipient_contact_id}
+                onChange={(event) =>
+                  setManualMessage({ ...manualMessage, recipient_contact_id: event.target.value })
+                }
+              >
+                <option value="">Pilih kontak aktif tersimpan</option>
+                {workspaceContacts
+                  .filter((contact: Contact) => (contact.status ?? "active") === "active")
+                  .map((contact: Contact) => (
+                    <option key={contact.id} value={contact.id}>
+                      {contact.email} — {contact.full_name || contact.first_name || "Tanpa nama"}
+                    </option>
+                  ))}
+              </select>
+              <p className="mt-1 text-xs text-slate-500">
+                Email hanya dikirim kepada kontak aktif pada workspace pengirim.
+              </p>
+            </Field>
             <Field label="Subjek email">
               <Input
                 placeholder="Masukkan subjek email"
@@ -3665,8 +3661,7 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
                 disabled={
                   manualSending ||
                   !f.from_email ||
-                  !manualMessage.recipient_name.trim() ||
-                  !manualMessage.recipient_email.trim() ||
+                  !manualRecipient ||
                   !manualMessage.subject.trim() ||
                   !manualMessage.html_content.trim()
                 }
@@ -3823,14 +3818,9 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
               </div>
               <ListPagination label="Penerima kampanye" total={visibleContacts.length} {...recipientPage} />
             </Field>
-            <Field label="Penerima tambahan">
-              <Textarea
-                rows={3}
-                placeholder="Pisahkan dengan baris baru atau koma"
-                value={manual}
-                onChange={(e) => setManual(e.target.value)}
-              />
-            </Field>
+            <p className="text-xs text-slate-500">
+              Penerima hanya dapat dipilih dari kontak aktif yang tersimpan di workspace pengirim.
+            </p>
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -3951,7 +3941,7 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
               <Button
                 variant="outline"
                 onClick={() => submit(true)}
-                disabled={busy || !f.from_email}
+                disabled={busy || !f.from_email || !testRecipient}
               >
                 Kirim Tes
               </Button>
@@ -3973,6 +3963,9 @@ function Compose({ contacts, templates, provider, invoke, reload, sync, setNotic
                 {f.scheduled_at ? "Jadwalkan" : "Kirim Sekarang"}
               </Button>
             </div>
+            <p className="text-right text-xs text-slate-500">
+              Email uji hanya dikirim ke akun Anda: {testRecipient || "email akun tidak tersedia"}.
+            </p>
           </CardContent>
         </Card>
       )}
